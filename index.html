@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FixTrack — Repair Status</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --card: #ffffff;
+      --text: #182230;
+      --muted: #5c6b7f;
+      --primary: #0f62fe;
+      --primary-dark: #0353e9;
+      --border: #e2e8f0;
+      --pill-bg: #edf4ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 28px 16px;
+    }
+    .wrap {
+      max-width: 640px;
+      margin: 0 auto;
+    }
+    .brand {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 18px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 24px;
+      letter-spacing: -0.3px;
+    }
+    .ghost-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 8px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .ghost-btn:hover { border-color: var(--primary); color: var(--primary); }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px;
+      margin-bottom: 16px;
+    }
+    .card h2 { margin: 0 0 6px; font-size: 18px; }
+    .muted { color: var(--muted); font-size: 14px; margin: 0 0 14px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; }
+    input, select {
+      flex: 1;
+      min-width: 160px;
+      padding: 11px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 14px;
+    }
+    .btn {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      padding: 11px 16px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:hover { background: var(--primary-dark); }
+    .result {
+      margin-top: 14px;
+      padding: 14px;
+      border-radius: 10px;
+      background: var(--pill-bg);
+      display: none;
+      line-height: 1.5;
+    }
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: #dbeafe;
+      color: #1d4ed8;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    #shopPanel { display: none; }
+    table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 13px; }
+    th, td { text-align: left; padding: 10px 6px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="brand">
+      <h1>FixTrack</h1>
+      <button class="ghost-btn" onclick="toggleShop()">Shopkeeper Panel</button>
+    </div>
+
+    <!-- Customer View -->
+    <div class="card">
+      <h2>Track your repair</h2>
+      <p class="muted">Enter the code given at the counter to see current progress.</p>
+      <div class="row">
+        <input id="codeInput" type="text" placeholder="e.g. FX-101" />
+        <button class="btn" onclick="trackRepair()">Check</button>
+      </div>
+      <div id="resultBox" class="result"></div>
+    </div>
+
+    <!-- Shopkeeper View (Hidden by default) -->
+    <div id="shopPanel" class="card">
+      <h2>Shopkeeper Desk</h2>
+      <p class="muted">Add a job and update status (saved locally in this browser).</p>
+      <div class="row">
+        <input id="custInput" type="text" placeholder="Customer name" />
+        <input id="devInput" type="text" placeholder="Device (e.g. Phone screen)" />
+        <button class="btn" onclick="addJob()">Add Job</button>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Code</th>
+            <th>Customer</th>
+            <th>Device</th>
+            <th>Status</th>
+            <th>Update</th>
+          </tr>
+        </thead>
+        <tbody id="jobRows"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const KEY = "fixtrack_v2_jobs";
+    const STAGES = ["Received", "Checking", "Waiting for Parts", "Ready"];
+    let jobs = JSON.parse(localStorage.getItem(KEY)) || [
+      { code: "FX-101", customer: "Sample Customer", device: "Laptop Battery", status: "Checking" }
+    ];
+
+    function save() { localStorage.setItem(KEY, JSON.stringify(jobs)); }
+
+    function toggleShop() {
+      const panel = document.getElementById("shopPanel");
+      panel.style.display = panel.style.display === "block" ? "none" : "block";
+    }
+
+    function render() {
+      const tbody = document.getElementById("jobRows");
+      tbody.innerHTML = "";
+      jobs.forEach((j, i) => {
+        const opts = STAGES.map(s => `<option ${s === j.status ? "selected" : ""}>${s}</option>`).join("");
+        tbody.innerHTML += `
+          <tr>
+            <td><strong>${j.code}</strong></td>
+            <td>${j.customer}</td>
+            <td>${j.device}</td>
+            <td><span class="badge">${j.status}</span></td>
+            <td><select onchange="setStatus(${i}, this.value)">${opts}</select></td>
+          </tr>`;
+      });
+    }
+
+    function addJob() {
+      const customer = document.getElementById("custInput").value.trim();
+      const device = document.getElementById("devInput").value.trim();
+      if (!customer || !device) return alert("Enter customer name and device.");
+      const code = "FX-" + (101 + jobs.length);
+      jobs.unshift({ code, customer, device, status: "Received" });
+      save();
+      render();
+      document.getElementById("custInput").value = "";
+      document.getElementById("devInput").value = "";
+      alert("Created code: " + code);
+    }
+
+    function setStatus(i, status) {
+      jobs[i].status = status;
+      save();
+      render();
+    }
+
+    function trackRepair() {
+      const code = document.getElementById("codeInput").value.trim().toUpperCase();
+      const box = document.getElementById("resultBox");
+      const found = jobs.find(j => j.code === code);
+      box.style.display = "block";
+      box.innerHTML = found
+        ? `<strong>${found.code}</strong> — ${found.device} (${found.customer})<br>Status: <span class="badge">${found.status}</span>`
+        : "No record found for that code in this browser.";
+    }
+
+    render();
+  </script>
+</body>
+</html>
